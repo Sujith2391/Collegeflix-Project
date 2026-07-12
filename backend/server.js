@@ -3,33 +3,68 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const rateLimit = require('express-rate-limit');
 require('dotenv').config();
 
+// --- Environment Validation ---
+// Fail fast if mandatory environment variables are missing.
+if (!process.env.MONGO_URI) {
+  console.error('❌ Missing required environment variable: MONGO_URI');
+  process.exit(1);
+}
+
 // --- Create Express App ---
-// This line initializes your server application. It must be near the top.
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// --- Middlewares ---
-// These lines set up essential features for your app.
-// It is CRITICAL that cors() runs before the rate limiter or any routes.
-app.use(cors());
+// --- CORS Whitelist Configuration ---
+// Use ALLOWED_ORIGINS env var (comma‑separated). Fallback to the local dev frontend.
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow non‑browser requests (no origin header) and whitelisted origins.
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      return callback(new Error(`CORS: origin ${origin} not allowed`));
+    },
+  })
+);
 app.use(express.json());
 
-// rate limit removed temporarily
+// --- Rate Limiting ---
+// Limit each IP to 100 requests per minute to protect against abuse.
+const limiter = rateLimit({
+  windowMs: 60 * 1000, // 1 minute
+  max: 100,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many requests, please try again later.' },
+});
+app.use('/api', limiter);
 
 // --- Database Connection ---
-mongoose.connect(process.env.MONGO_URI, {
-  useNewUrlParser: true,
-  useUnifiedTopology: true,
-})
+mongoose
+  .connect(process.env.MONGO_URI, {
+    useNewUrlParser: true,
+    useUnifiedTopology: true,
+  })
   .then(() => console.log('✅ MongoDB connected successfully!'))
   .catch((err) => console.error('MongoDB connection error:', err));
 
 // --- API Routes ---
-// Import and use the routes for memories.
 const memoryRoutes = require('./routes/memories');
-app.use('/api/memories', memoryRoutes); // This line now works because 'app' is defined.
+app.use('/api/memories', memoryRoutes);
+
+// --- Health Check Endpoint ---
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok' });
+});
 
 // --- Start The Server ---
 app.listen(PORT, () => {

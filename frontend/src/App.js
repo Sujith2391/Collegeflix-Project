@@ -1,143 +1,144 @@
 // frontend/src/App.js
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react';
 import axios from 'axios';
 import MemoryRow from './components/MemoryRow';
 import UploadForm from './components/UploadForm';
-import MemoryModal from './components/MemoryModal';
+
+// Lazy-load the modal so its code isn't part of the initial bundle.
+const MemoryModal = lazy(() => import('./components/MemoryModal'));
+
+// Base URL for the API; override with REACT_APP_API_URL in .env for production.
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:5000';
 
 function App() {
-  const [memories, setMemories] = useState([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(true);
-  const [loading, setLoading] = useState(false);
-  const [selectedMemory, setSelectedMemory] = useState(null);
-  
-  // Ref for intersection observer to trigger infinite scroll
-  const observer = useRef();
-  const lastMemoryElementRef = useCallback(node => {
-      if (loading) return;
-      if (observer.current) observer.current.disconnect();
-      observer.current = new IntersectionObserver(entries => {
-          if (entries[0].isIntersecting && hasMore) {
-              setPage(prevPage => prevPage + 1);
-          }
-      });
-      if (node) observer.current.observe(node);
-  }, [loading, hasMore]);
+  const [seasons, setSeasons] = useState([]);     // grouped data (Seasons -> Series -> Episodes)
+  const [recent, setRecent] = useState([]);       // flat "Recent Uploads" list
+  const [activeYear, setActiveYear] = useState(1); // selected Season tab
+  const [loading, setLoading] = useState(true);
 
-  const fetchMemories = async (pageNum, isInitial = false) => {
+  // Slideshow state: which series is open and at what episode index
+  const [slideshow, setSlideshow] = useState(null); // { memories, index, season }
+
+  const fetchGrouped = useCallback(async () => {
     try {
-      setLoading(true);
-      const response = await axios.get(`http://localhost:5000/api/memories?page=${pageNum}&limit=20`);
-      
-      const newMemories = response.data.data;
-      
-      setMemories(prev => {
-          // Prevent duplicates if re-fetching the initial page
-          if (isInitial) return newMemories;
-          
-          const existingIds = new Set(prev.map(m => m._id));
-          const filteredNew = newMemories.filter(m => !existingIds.has(m._id));
-          return [...prev, ...filteredNew];
-      });
-      
-      setHasMore(pageNum < response.data.totalPages);
-      setLoading(false);
-    } catch (error) {
-      console.error("Error fetching memories:", error);
+      const res = await axios.get(`${API_URL}/api/memories/grouped`);
+      setSeasons(res.data.seasons || []);
+    } catch (err) {
+      console.error('Error fetching grouped memories:', err);
+    }
+  }, []);
+
+  const fetchRecent = useCallback(async () => {
+    try {
+      const res = await axios.get(`${API_URL}/api/memories?page=1&limit=24`);
+      setRecent(res.data.data || []);
+    } catch (err) {
+      console.error('Error fetching recent memories:', err);
+    } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchMemories(page);
-    // eslint-disable-next-line
-  }, [page]);
+    setLoading(true);
+    Promise.all([fetchGrouped(), fetchRecent()]);
+  }, [fetchGrouped, fetchRecent]);
 
   const handleUploadSuccess = () => {
-    // Reset to page 1 and fetch aggressively so the new memory appears
-    setPage(1);
-    fetchMemories(1, true);
+    // Refresh both grouped and recent so the new memory appears immediately.
+    fetchGrouped();
+    fetchRecent();
   };
 
-  // Group memories by Tag dynamically for Netflix-style rows
-  const groupedMemories = () => {
-      const groups = {
-          "Recent Uploads": memories // Always have the master row
-      };
-      
-      memories.forEach(memory => {
-          // Ensure tags is parsed if it came as a single string occasionally, 
-          // but mongoose schema expects an array of strings.
-          let tagsArray = Array.isArray(memory.tags) ? memory.tags : 
-                          (typeof memory.tags === 'string' ? memory.tags.split(',') : []);
-
-          tagsArray.forEach(tag => {
-              const cleanedTag = tag.trim().replace(/^#/, ''); // Remove hashtag if user added it
-              // Ignore empty tags
-              if (cleanedTag.length > 0) {
-                  const capitalized = cleanedTag.charAt(0).toUpperCase() + cleanedTag.slice(1);
-                  if (!groups[capitalized]) groups[capitalized] = [];
-                  
-                  // Avoid duplicates in the same row
-                  if (!groups[capitalized].find(m => m._id === memory._id)) {
-                      groups[capitalized].push(memory);
-                  }
-              }
-          });
-      });
-      
-      return groups;
+  const openSlideshow = (memories, index, season) => {
+    setSlideshow({ memories, index, season });
   };
+  const closeSlideshow = () => setSlideshow(null);
 
-  const groups = groupedMemories();
+  const activeSeason = seasons.find((s) => s.academicYear === activeYear);
 
   return (
-    <div className="bg-[#141414] min-h-screen text-gray-100 font-sans pb-10 overflow-x-hidden">
-      <header className="p-4 bg-gradient-to-b from-black/90 to-transparent fixed top-0 w-full z-40 transition-all">
-        <h1 className="text-4xl font-extrabold text-red-600 tracking-widest drop-shadow-md">COLLEGEFLIX</h1>
+    <div className="min-h-screen text-[#f5f5f7] pb-16 overflow-x-hidden">
+      <header className="sticky top-0 z-40 border-b border-[#26262e] bg-[#0b0b0f]/80 backdrop-blur-md">
+        <div className="max-w-7xl mx-auto flex items-center px-4 md:px-8 h-16">
+          <h1 className="text-2xl font-bold text-[#e50914] tracking-tight">COLLEGEFLIX</h1>
+        </div>
       </header>
-      
-      <div className="pt-28 pb-8 px-4 md:px-12 relative z-20">
-         <UploadForm onUploadSuccess={handleUploadSuccess} />
+
+      <div className="max-w-2xl mx-auto pt-10 pb-6 px-4">
+        <UploadForm onUploadSuccess={handleUploadSuccess} />
       </div>
 
-      <main className="relative z-10 -mt-4">
-        {Object.keys(groups).length > 0 ? (
-            Object.entries(groups).map(([groupTitle, groupMemories]) => {
-                // Ignore groups with only 1 item to avoid sparse rows, unless it's the "Recent Uploads" master row
-                if (groupTitle !== "Recent Uploads" && groupMemories.length < 2) return null;
-                
-                return (
-                    <MemoryRow 
-                        key={groupTitle} 
-                        title={groupTitle} 
-                        memories={groupMemories} 
-                        onCardClick={setSelectedMemory}
-                    />
-                );
-            })
-        ) : !loading && (
-          <p className="text-center text-gray-400 mt-20 text-xl font-light">No memories yet. Time to upload some! 🎬</p>
-        )}
-        
-        {/* Intersection Observer Target */}
-        <div ref={lastMemoryElementRef} className="h-20 w-full flex justify-center items-center mt-8">
-            {loading && (
-                 <div className="flex items-center space-x-2 animate-pulse">
-                     <div className="w-4 h-4 bg-red-600 rounded-full"></div>
-                     <div className="w-4 h-4 bg-red-600 rounded-full animation-delay-200"></div>
-                     <div className="w-4 h-4 bg-red-600 rounded-full animation-delay-400"></div>
-                 </div>
-            )}
+      {/* Season (Year) selector — Netflix-style tabs */}
+      <div className="max-w-7xl mx-auto px-4 md:px-8">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
+          <span className="text-sm text-[#9a9aa5] mr-1 hidden sm:block">Seasons:</span>
+          {[1, 2, 3, 4].map((y) => (
+            <button
+              key={y}
+              onClick={() => setActiveYear(y)}
+              className={`season-tab px-4 py-1.5 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+                activeYear === y
+                  ? 'bg-[#e50914] text-white'
+                  : 'bg-[#16161c] text-[#9a9aa5] hover:text-white border border-[#26262e]'
+              }`}
+            >
+              Year {y}
+            </button>
+          ))}
         </div>
+      </div>
+
+      <main className="max-w-7xl mx-auto px-1 md:px-4 mt-4">
+        {/* Series rows for the active season */}
+        {activeSeason && activeSeason.series.length > 0 ? (
+          activeSeason.series.map((series) => (
+            <MemoryRow
+              key={series.category}
+              title={series.category}
+              season={activeYear}
+              memories={series.memories}
+              onCardClick={(memory, index) => openSlideshow(series.memories, index, activeYear)}
+            />
+          ))
+        ) : (
+          !loading && (
+            <div className="text-center mt-24 animate-fade-in-up">
+              <p className="text-[#9a9aa5] text-lg font-light">
+                No memories for Year {activeYear} yet — upload one above. 🎬
+              </p>
+            </div>
+          )
+        )}
+
+        {/* Recent Uploads master row (flat, newest first) */}
+        {recent.length > 0 && (
+          <MemoryRow
+            title="Recent Uploads"
+            season={null}
+            memories={recent}
+            onCardClick={(memory, index) => openSlideshow(recent, index, null)}
+          />
+        )}
+
+        {loading && (
+          <div className="flex items-center justify-center space-x-1.5 mt-10">
+            <span className="w-2.5 h-2.5 bg-[#e50914] rounded-full animate-bounce" style={{ animationDelay: '0ms' }}></span>
+            <span className="w-2.5 h-2.5 bg-[#e50914] rounded-full animate-bounce" style={{ animationDelay: '150ms' }}></span>
+            <span className="w-2.5 h-2.5 bg-[#e50914] rounded-full animate-bounce" style={{ animationDelay: '300ms' }}></span>
+          </div>
+        )}
       </main>
 
-      {selectedMemory && (
-          <MemoryModal 
-              memory={selectedMemory} 
-              onClose={() => setSelectedMemory(null)} 
+      {slideshow && (
+        <Suspense fallback={null}>
+          <MemoryModal
+            memories={slideshow.memories}
+            startIndex={slideshow.index}
+            season={slideshow.season}
+            onClose={closeSlideshow}
           />
+        </Suspense>
       )}
     </div>
   );

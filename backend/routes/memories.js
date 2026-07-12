@@ -1,7 +1,7 @@
 // backend/routes/memories.js
 const express = require('express');
 const router = express.Router();
-const { getAllMemories, createMemory } = require('../controllers/memoryController');
+const { getAllMemories, getGroupedMemories, createMemory } = require('../controllers/memoryController');
 
 const multer = require('multer');
 const { storage } = require('../config/cloudinary');
@@ -31,6 +31,9 @@ const uploadMiddleware = (req, res, next) => {
         next();
     });
 };
+
+// Route to get grouped (season/series) memories
+router.get('/grouped', getGroupedMemories);
 
 // Route to get all memories and create a new memory
 router.route('/')

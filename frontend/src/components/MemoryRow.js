@@ -1,9 +1,9 @@
 // frontend/src/components/MemoryRow.js
-import React, { useRef } from 'react';
+import { useRef } from 'react';
 import MemoryCard from './MemoryCard';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 
-const MemoryRow = ({ title, memories, onCardClick }) => {
+const MemoryRow = ({ title, memories, season, onCardClick }) => {
     const rowRef = useRef(null);
 
     const handleScroll = (direction) => {
@@ -17,41 +17,43 @@ const MemoryRow = ({ title, memories, onCardClick }) => {
     if (!memories || memories.length === 0) return null;
 
     return (
-        <div className="py-6 px-4 md:px-12 relative group">
-            <h2 className="text-gray-100 text-xl font-bold mb-4 ml-2 transition duration-300 hover:text-white">
+        <div className="py-5 px-2 md:px-4 relative group">
+            <h2 className="text-[#f5f5f7] text-lg font-semibold mb-3 ml-2">
                 {title}
             </h2>
 
             {/* Left Button */}
-            <button 
+            <button
                 onClick={() => handleScroll('left')}
-                className="absolute left-0 top-1/2 -translate-y-1/2 z-10 bg-black/70 text-white w-12 h-44 hidden md:flex opacity-0 group-hover:opacity-100 items-center justify-center hover:bg-black hover:scale-110 transition-all duration-300 rounded-r-md"
+                aria-label="Scroll left"
+                className="absolute left-0 top-[calc(50%+0.75rem)] -translate-y-1/2 z-10 bg-[#0b0b0f]/80 backdrop-blur-sm text-white w-10 h-40 hidden md:flex opacity-0 group-hover:opacity-100 items-center justify-center hover:bg-[#0b0b0f] transition-all duration-300 rounded-r-xl"
             >
-                <ChevronLeft size={40} />
+                <ChevronLeft size={28} />
             </button>
 
             {/* Scroll Container */}
-            <div 
-                ref={rowRef} 
-                className="flex overflow-x-scroll scroll-smooth space-x-2 py-4 -my-4"
-                style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+            <div
+                ref={rowRef}
+                className="flex overflow-x-auto no-scrollbar scroll-smooth py-2"
             >
-                {/* CSS hack for hide-scrollbar if the custom css class is missing */}
-                <style>{`
-                    .flex::-webkit-scrollbar { display: none; }
-                `}</style>
-                
-                {memories.map((memory) => (
-                    <MemoryCard key={memory._id} memory={memory} onClick={onCardClick} />
+                {memories.map((memory, index) => (
+                    <MemoryCard
+                        key={memory._id}
+                        memory={memory}
+                        index={index}
+                        season={season}
+                        onClick={onCardClick}
+                    />
                 ))}
             </div>
 
             {/* Right Button */}
-            <button 
+            <button
                 onClick={() => handleScroll('right')}
-                className="absolute right-0 top-1/2 -translate-y-1/2 z-10 bg-black/70 text-white w-12 h-44 hidden md:flex opacity-0 group-hover:opacity-100 items-center justify-center hover:bg-black hover:scale-110 transition-all duration-300 rounded-l-md"
+                aria-label="Scroll right"
+                className="absolute right-0 top-[calc(50%+0.75rem)] -translate-y-1/2 z-10 bg-[#0b0b0f]/80 backdrop-blur-sm text-white w-10 h-40 hidden md:flex opacity-0 group-hover:opacity-100 items-center justify-center hover:bg-[#0b0b0f] transition-all duration-300 rounded-l-xl"
             >
-                <ChevronRight size={40} />
+                <ChevronRight size={28} />
             </button>
         </div>
     );
